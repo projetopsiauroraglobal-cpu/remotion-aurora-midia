@@ -1,0 +1,29 @@
+# Salvar em .github/workflows/render.yml
+# Secrets: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET
+name: Render Reels Aurora
+on:
+  repository_dispatch:
+    types: [render-reels-aurora]
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Gravar roteiro
+        env:
+          PROPS: ${{ toJSON(github.event.client_payload) }}
+        run: printf '%s' "$PROPS" > props.json
+      - run: npx remotion render src/index.tsx AuroraReels out.mp4 --props=props.json
+      - name: Enviar ao R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          NOME: ${{ github.event.client_payload.nome }}
+          BUCKET: ${{ secrets.R2_BUCKET }}
+          CONTA: ${{ secrets.R2_ACCOUNT_ID }}
+        run: aws s3 cp out.mp4 "s3://$BUCKET/$NOME" --content-type video/mp4 --endpoint-url "https://$CONTA.r2.cloudflarestorage.com"
